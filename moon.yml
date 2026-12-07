@@ -35,6 +35,7 @@ tasks:
       - "typecheck"
       - "effect-diagnostics"
       - "authorship-check"
+      - "hooks-check"
       - "web:format-check"
       - "web:lint"
       - "web:typecheck"
@@ -102,11 +103,19 @@ tasks:
       cache: false
       runInCI: "skip"
 
+  hooks-check:
+    description: "Validate hk.pkl."
+    command: "hk"
+    args: ["validate"]
+    inputs: ["hk.pkl"]
+    toolchains: ["system"]
+
   hooks-install:
-    description: "Install the lefthook git hooks for this clone."
-    command: "lefthook"
+    description: "Install the hk git hooks for this clone."
+    command: "hk"
     args: ["install"]
-    inputs: ["lefthook.yml"]
+    inputs: ["hk.pkl"]
+    toolchains: ["system"]
     options:
       cache: false
       runInCI: "skip"
