@@ -16,6 +16,8 @@ crates/primes/target/
 .vize/
 **/.vize/
 **/.alchemy/
+hk.local.pkl
+.config/hk.local.pkl
 
 # Disposable artifacts: bundles, binaries, traces
 .artifacts/

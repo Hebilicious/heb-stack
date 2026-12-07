@@ -22,7 +22,7 @@ Before writing any Effect code, read `node_modules/effect/AGENTS.md` completely 
 - Every dependency is pinned exactly, once, in the `catalog` of `pnpm-workspace.yaml`; packages name `catalog:`, and overrides point at the catalog too.
 - TypeScript only: no JavaScript files, no `any`, no `@ts-ignore`. Vue components use `<script setup vapor lang="ts">`.
 - `oxlint` lints with Ultracite's presets plus the anti-slop and Effect rules, and `oxfmt` formats with Ultracite's settings; `vize` formats, lints and type-checks Vue. Do not introduce ESLint or Prettier. A rule is disabled only on the line it concerns, with its reason after `--`.
-- Lefthook checks each commit message with gommage, formatting on commit, and lint and type checks on push. Install it with `moon run app:hooks-install`, and fix what it reports instead of bypassing it.
+- `hk` checks each commit message with gommage, formatting on commit, and lint and type checks on push. Install it with `moon run app:hooks-install`, and fix what it reports instead of bypassing it.
 - Commits and pull requests carry no AI attribution. `moon run app:authorship-fix -- <range>` strips it from commits that already have it.
 
 ## Evidence

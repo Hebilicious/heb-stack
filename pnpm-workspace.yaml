@@ -31,7 +31,6 @@ catalog:
   alchemy: 2.0.0-beta.87
   capnweb: 0.13.1
   effect: 4.1.5
-  lefthook: 2.2.2
   oxfmt: 0.80.0
   oxlint: 1.95.0
   oxlint-tsgolint: 7.0.2008
@@ -56,8 +55,6 @@ overrides:
 allowBuilds:
   esbuild: true
   workerd: true
-  # Its postinstall writes git hooks; `moon run app:hooks-install` does that on purpose.
-  lefthook: false
 
 minimumReleaseAgeExclude:
   - "@acid-cat/*"

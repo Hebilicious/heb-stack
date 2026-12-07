@@ -29,7 +29,6 @@
     "@xstate/effect": "catalog:",
     "capnweb": "catalog:",
     "effect": "catalog:",
-    "lefthook": "catalog:",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",
