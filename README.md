@@ -166,7 +166,7 @@ Each library has one job, and the boundaries between them are rules of the repos
 | 🔷 | **TypeScript `7.0.2`** + **`@effect/tsgo` `0.73.4`** | The native TypeScript compiler, with Effect's language-service diagnostics as a gate rather than a hint. |
 | 🧹 | **Ultracite `8.3.1`** on **Oxlint `1.95.0`** and **Oxfmt `0.80.0`** | Fast, type-aware linting and formatting, with vendored anti-slop rules and this repository's Effect rules on top. These rules are what make bypassing AcidCat a lint error. No ESLint, no Prettier. |
 | 🌙 | **Moon `2.6.6`** + **proto `0.64.1`** | Every operation is a Moon task in the project it belongs to, cached and ordered by the project graph. proto pins Node `26.13.1`, pnpm `12.23.0`, Rust `1.100.0`, hk `2.15.0` and Moon itself. |
-| 🪝 | **gommage `0.1.0`** + **hk `2.15.0`** | No AI attribution in commit history; format on commit, lint and types on push. |
+| 🪝 | **hk `2.15.0`** + **gommage `0.1.0`** | Git hooks in `hk.pkl`: formatting on commit, lint and types on push, with gommage running as the `commit-msg` hook to keep AI attribution out of commit history. |
 
 Every dependency is pinned exactly, once, in the catalog in `pnpm-workspace.yaml`.
 
