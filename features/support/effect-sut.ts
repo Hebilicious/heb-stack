@@ -31,7 +31,6 @@ export interface EffectSutSession<
     context: SutSendContext<TSnapshot, TEvent>
   ) => Effect.Effect<void, E, Scope.Scope>;
   readonly read: () => Effect.Effect<TObserved, E, Scope.Scope>;
-  readonly check?: () => Effect.Effect<void, E, Scope.Scope>;
 }
 
 /** Configuration for {@link createEffectSut}. */
@@ -71,6 +70,9 @@ export function createEffectSut<
   return {
     create: async (context) => {
       const scope = Scope.makeUnsafe();
+      const closeScope = async () => {
+        await Effect.runPromise(Scope.close(scope, Exit.void));
+      };
       const runInScope = async <A>(effect: Effect.Effect<A, E, Scope.Scope>) =>
         await Effect.runPromise(Scope.provide(effect, scope));
       let session: EffectSutSession<
@@ -82,33 +84,15 @@ export function createEffectSut<
       try {
         session = await runInScope(config.create(context));
       } catch (error) {
-        await Effect.runPromise(Scope.close(scope, Exit.void));
+        await closeScope();
         throw error;
       }
-      const dispose = async () => {
-        await Effect.runPromise(Scope.close(scope, Exit.void));
-      };
-      const read = async () => await runInScope(session.read());
-      const send = async (
-        event: EventFromLogic<TLogic>,
-        sendContext: SutSendContext<
-          SnapshotFrom<TLogic>,
-          EventFromLogic<TLogic>
-        >
-      ) => {
-        await runInScope(session.send(event, sendContext));
-      };
-      const { check } = session;
-      if (check === undefined) {
-        return { dispose, read, send };
-      }
       return {
-        check: async () => {
-          await runInScope(check());
+        dispose: closeScope,
+        read: async () => await runInScope(session.read()),
+        send: async (event, sendContext) => {
+          await runInScope(session.send(event, sendContext));
         },
-        dispose,
-        read,
-        send,
       };
     },
     projectModel: config.projectModel,

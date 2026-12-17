@@ -12,6 +12,11 @@ import {
 type CheckPageSnapshot = SnapshotFrom<typeof checkPageModel>;
 type CheckPageEvent = EventFrom<typeof checkPageModel>;
 
+interface HeldRpc {
+  readonly intercepted: PromiseWithResolvers<boolean>;
+  release: (() => Promise<void>) | null;
+}
+
 function modelStatus(
   snapshot: CheckPageSnapshot
 ): "idle" | "checking" | "result" | "failed" {
@@ -42,30 +47,29 @@ async function fillAndWaitForResult(
   await expect(firstEntry).toContainText(expectedHistoryHead);
 }
 
+// No-op mock that causes `createPlaywrightSut` to unroute any previous mock before live Worker requests, without
+// prematurely aborting an already-captured held RPC before the replacement input supersedes it.
+function useLiveWorker(): void {
+  // Intentionally empty: route teardown is handled by `createPlaywrightSut`.
+}
+
 test("the page follows the prime check lifecycle model", async ({
   page,
 }, testInfo) => {
-  const heldRoutes: (() => Promise<void>)[] = [];
+  let heldRpc: HeldRpc | null = null;
 
-  const releaseHeldRoutes = async () => {
-    const pending = heldRoutes.splice(0);
-    await Promise.all(
-      pending.map(async (release) => {
-        await release();
-      })
-    );
-  };
-
-  const liveRoute = async () => {
-    await releaseHeldRoutes();
+  const releaseHeldRpc = async () => {
+    const active = heldRpc;
+    heldRpc = null;
+    if (active?.release !== null && active?.release !== undefined) {
+      await active.release();
+    }
   };
 
   const sut = createPlaywrightSut<Page, CheckPageSnapshot, CheckPageEvent>(
     page,
     {
-      dispose: async () => {
-        await releaseHeldRoutes();
-      },
+      dispose: releaseHeldRpc,
       events: {
         CHECK_COMPOSITE: async (currentPage) => {
           await fillAndWaitForResult(
@@ -74,12 +78,14 @@ test("the page follows the prime check lifecycle model", async ({
             "91 = 7 × 13",
             "91 is composite"
           );
+          await releaseHeldRpc();
         },
         CHECK_OUT_OF_RANGE: async (currentPage) => {
           await currentPage.getByLabel("Number").fill("1");
           await expect(currentPage.getByRole("status")).toHaveText(
             PAGE_OUT_OF_RANGE_LINE
           );
+          await releaseHeldRpc();
         },
         CHECK_PRIME: async (currentPage) => {
           await fillAndWaitForResult(
@@ -107,6 +113,12 @@ test("the page follows the prime check lifecycle model", async ({
           await expect(currentPage.getByRole("status")).toHaveText(
             "Checking 97…"
           );
+          if (heldRpc === null) {
+            throw new Error("HOLD_CHECK ran without an armed RPC route");
+          }
+          // Wait until the browser's POST /rpc is actually captured by the route handler before moving on, so the
+          // next step's route teardown cannot let 97 escape to the live Worker.
+          await heldRpc.intercepted.promise;
         },
         RETRY: async (currentPage) => {
           await currentPage.getByRole("button", { name: "Retry" }).click();
@@ -121,11 +133,11 @@ test("the page follows the prime check lifecycle model", async ({
         },
       },
       mocks: {
-        CHECK_COMPOSITE: liveRoute,
-        CHECK_OUT_OF_RANGE: liveRoute,
-        CHECK_PRIME: liveRoute,
+        CHECK_COMPOSITE: useLiveWorker,
+        CHECK_OUT_OF_RANGE: useLiveWorker,
+        CHECK_PRIME: useLiveWorker,
         CHECK_UNANSWERED: async (currentPage) => {
-          await releaseHeldRoutes();
+          await releaseHeldRpc();
           await currentPage.route("**/rpc", async (route) => {
             await route.fulfill({
               body: "Service unavailable",
@@ -135,21 +147,27 @@ test("the page follows the prime check lifecycle model", async ({
           });
         },
         HOLD_CHECK: async (currentPage) => {
-          await releaseHeldRoutes();
+          await releaseHeldRpc();
+          const captured: HeldRpc = {
+            intercepted: Promise.withResolvers<boolean>(),
+            release: null,
+          };
+          heldRpc = captured;
           await currentPage.route("**/rpc", async (route) => {
             const gate = Promise.withResolvers<boolean>();
-            heldRoutes.push(async () => {
+            captured.release = async () => {
               try {
                 await route.abort("aborted");
               } catch {
                 // Already aborted by the browser when a newer check superseded it.
               }
               gate.resolve(true);
-            });
+            };
+            captured.intercepted.resolve(true);
             await gate.promise;
           });
         },
-        RETRY: liveRoute,
+        RETRY: useLiveWorker,
       },
       // A mocked 500 response for CHECK_UNANSWERED logs Chromium's built-in network console error, so keep
       // pageError, unhandledRejection and non-mocked HTTP >= 400 oracles enabled.
@@ -192,7 +210,7 @@ test("the page follows the prime check lifecycle model", async ({
         };
       },
       reset: async (currentPage) => {
-        await releaseHeldRoutes();
+        await releaseHeldRpc();
         await currentPage.goto("/");
         await currentPage.evaluate(() => {
           localStorage.clear();

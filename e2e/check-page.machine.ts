@@ -59,6 +59,10 @@ const commonCheckHandlers = {
   },
 } as const;
 
+function clearHistory({ context }: { readonly context: PageModelContext }) {
+  return context.history.length > 0 ? { context: { history: [] } } : undefined;
+}
+
 /**
  * Targeted browser model for the Prime Checker page (`apps/web`). Models the user-visible lifecycle over `/rpc` and
  * browser history: prime/composite answers, out-of-range refusal, unanswered RPC failure with Retry recovery,
@@ -96,8 +100,7 @@ export const checkPageModel = setup({
     failed: {
       on: {
         CHECK_PRIME: commonCheckHandlers.CHECK_PRIME,
-        CLEAR_HISTORY: ({ context }) =>
-          context.history.length > 0 ? { context: { history: [] } } : undefined,
+        CLEAR_HISTORY: clearHistory,
         RETRY: ({ context }) =>
           context.retryable
             ? {
@@ -112,23 +115,12 @@ export const checkPageModel = setup({
       },
     },
     idle: {
-      on: {
-        CHECK_COMPOSITE: commonCheckHandlers.CHECK_COMPOSITE,
-        CHECK_OUT_OF_RANGE: commonCheckHandlers.CHECK_OUT_OF_RANGE,
-        CHECK_PRIME: commonCheckHandlers.CHECK_PRIME,
-        CHECK_UNANSWERED: commonCheckHandlers.CHECK_UNANSWERED,
-        HOLD_CHECK: commonCheckHandlers.HOLD_CHECK,
-      },
+      on: commonCheckHandlers,
     },
     result: {
       on: {
-        CHECK_COMPOSITE: commonCheckHandlers.CHECK_COMPOSITE,
-        CHECK_OUT_OF_RANGE: commonCheckHandlers.CHECK_OUT_OF_RANGE,
-        CHECK_PRIME: commonCheckHandlers.CHECK_PRIME,
-        CHECK_UNANSWERED: commonCheckHandlers.CHECK_UNANSWERED,
-        CLEAR_HISTORY: ({ context }) =>
-          context.history.length > 0 ? { context: { history: [] } } : undefined,
-        HOLD_CHECK: commonCheckHandlers.HOLD_CHECK,
+        ...commonCheckHandlers,
+        CLEAR_HISTORY: clearHistory,
       },
     },
   },

@@ -38,39 +38,22 @@ export function isInRange(n: number): boolean {
 function checkTransition(
   context: CheckModelContext,
   n: number,
-  options: {
-    readonly reenterChecking: boolean;
-    readonly reenterFailed: boolean;
-    readonly supersede: boolean;
-  }
+  from: CheckStatus
 ) {
-  const superseded = options.supersede
-    ? context.superseded + 1
-    : context.superseded;
+  const superseded =
+    from === "checking" ? context.superseded + 1 : context.superseded;
   const ticket = context.ticket + 1;
-  if (!isInRange(n)) {
-    return {
-      context: {
-        answer: null,
-        failureKind: "OutOfRange" as const,
-        n,
-        superseded,
-        ticket,
-      },
-      reenter: options.reenterFailed,
-      target: "failed" as const,
-    };
-  }
+  const target: "checking" | "failed" = isInRange(n) ? "checking" : "failed";
   return {
     context: {
       answer: null,
-      failureKind: null,
+      failureKind: target === "failed" ? ("OutOfRange" as const) : null,
       n,
       superseded,
       ticket,
     },
-    reenter: options.reenterChecking,
-    target: "checking" as const,
+    reenter: target === from,
+    target,
   };
 }
 
@@ -113,11 +96,7 @@ export const checkLifecycleModel = setup({
     checking: {
       on: {
         CHECK: ({ context, event }) =>
-          checkTransition(context, event.n, {
-            reenterChecking: true,
-            reenterFailed: false,
-            supersede: true,
-          }),
+          checkTransition(context, event.n, "checking"),
         FAIL_SERVICE: {
           context: () => ({
             answer: null,
@@ -146,50 +125,25 @@ export const checkLifecycleModel = setup({
     failed: {
       on: {
         CHECK: ({ context, event }) =>
-          checkTransition(context, event.n, {
-            reenterChecking: false,
-            reenterFailed: true,
-            supersede: false,
-          }),
-        RETRY: ({ context }) =>
-          context.failureKind === "OutOfRange"
-            ? {
-                context: {
-                  answer: null,
-                  failureKind: "OutOfRange",
-                  ticket: context.ticket + 1,
-                },
-                reenter: true,
-                target: "failed",
-              }
-            : {
-                context: {
-                  answer: null,
-                  failureKind: null,
-                  ticket: context.ticket + 1,
-                },
-                target: "checking",
-              },
+          checkTransition(context, event.n, "failed"),
+        RETRY: ({ context }) => {
+          if (context.n === null) {
+            throw new Error("RETRY reached without a failed number");
+          }
+          return checkTransition(context, context.n, "failed");
+        },
       },
     },
     idle: {
       on: {
         CHECK: ({ context, event }) =>
-          checkTransition(context, event.n, {
-            reenterChecking: false,
-            reenterFailed: false,
-            supersede: false,
-          }),
+          checkTransition(context, event.n, "idle"),
       },
     },
     result: {
       on: {
         CHECK: ({ context, event }) =>
-          checkTransition(context, event.n, {
-            reenterChecking: false,
-            reenterFailed: false,
-            supersede: false,
-          }),
+          checkTransition(context, event.n, "result"),
       },
     },
   },

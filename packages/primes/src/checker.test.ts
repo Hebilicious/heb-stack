@@ -13,7 +13,7 @@ import {
   Predicate,
   Schema,
 } from "effect";
-import type { SnapshotFrom } from "xstate";
+import type { EventFrom, SnapshotFrom } from "xstate";
 
 import {
   createEffectSut,
@@ -77,22 +77,9 @@ function controllableMath() {
   });
 }
 
-function modelStatus(
-  snapshot: SnapshotFrom<typeof checkLifecycleModel>
-): CheckStatus {
-  if (snapshot.matches("checking")) {
-    return "checking";
-  }
-  if (snapshot.matches("result")) {
-    return "result";
-  }
-  if (snapshot.matches("failed")) {
-    return "failed";
-  }
-  return "idle";
-}
-
-function actorStatus(snapshot: SnapshotFrom<typeof checkMachine>): CheckStatus {
+function snapshotStatus(snapshot: {
+  readonly matches: (value: "checking" | "result" | "failed") => boolean;
+}): CheckStatus {
   if (snapshot.matches("checking")) {
     return "checking";
   }
@@ -119,7 +106,7 @@ function serializeCheckModelState(
   return JSON.stringify({
     failureKind: snapshot.context.failureKind,
     n: snapshot.context.n,
-    status: modelStatus(snapshot),
+    status: snapshotStatus(snapshot),
   });
 }
 
@@ -152,6 +139,7 @@ function createPrimeCheckerSut() {
         let inFlight: {
           readonly caller: Fiber.Fiber<CheckOutput, OutOfRange>;
           readonly mathCall: PendingMathCall;
+          readonly n: number;
         } | null = null;
         let superseded = 0;
 
@@ -193,7 +181,7 @@ function createPrimeCheckerSut() {
           const mathCall = yield* Deferred.await(started);
           assert.equal(mathCall.n, BigInt(n));
           yield* verifySuperseded(previous);
-          inFlight = { caller, mathCall };
+          inFlight = { caller, mathCall, n };
         });
 
         return {
@@ -232,7 +220,11 @@ function createPrimeCheckerSut() {
                     Exit.isSuccess(exit),
                     "Expected resolved check to succeed"
                   );
-                  assert.equal(exit.value.smallestFactor, event.smallestFactor);
+                  assert.deepEqual(exit.value, {
+                    n: active.n,
+                    prime: event.smallestFactor === active.n,
+                    smallestFactor: event.smallestFactor,
+                  });
                   return;
                 }
                 case "FAIL_SERVICE": {
@@ -274,7 +266,7 @@ function createPrimeCheckerSut() {
       answer: snapshot.context.answer,
       failureKind: snapshot.context.failureKind,
       n: snapshot.context.n,
-      status: modelStatus(snapshot),
+      status: snapshotStatus(snapshot),
       superseded: snapshot.context.superseded,
     }),
   });
@@ -305,7 +297,7 @@ function createCheckActorSut() {
           read: () =>
             Effect.sync(() => {
               const snapshot = actor.getSnapshot();
-              const status = actorStatus(snapshot);
+              const status = snapshotStatus(snapshot);
               const failureKind: CheckFailureKind | null =
                 snapshot.context.failure === null
                   ? null
@@ -385,8 +377,7 @@ function createCheckActorSut() {
                   return;
                 }
                 case "RETRY": {
-                  const canRetry = current.matches("failed");
-                  if (!canRetry) {
+                  if (!current.matches("failed")) {
                     // Unhandled RETRY probe: deliver it to the actor and let the comparison prove nothing changed.
                     yield* send(actor, { ticket: nextTicket, type: "RETRY" });
                     return;
@@ -420,7 +411,7 @@ function createCheckActorSut() {
       answer: snapshot.context.answer,
       failureKind: snapshot.context.failureKind,
       n: snapshot.context.n,
-      status: modelStatus(snapshot),
+      status: snapshotStatus(snapshot),
       superseded: snapshot.context.superseded,
       ticket: snapshot.context.ticket,
     }),
@@ -439,122 +430,35 @@ const checkModelCases = {
   RETRY: [{}],
 };
 
-const checkModelEvents = {
-  CHECK: [
-    { case: "prime", generate: () => ({ n: 97 }) },
-    { case: "composite", generate: () => ({ n: 91 }) },
-    { case: "out-of-range", generate: () => ({ n: 1 }) },
+type CheckModelEvent = EventFrom<typeof checkLifecycleModel>;
+
+/** Multi-step recovery sequences that require settling after a supersede, retry, or out-of-range refusal. */
+const MULTI_STEP_SEQUENCES: readonly (readonly CheckModelEvent[])[] = [
+  [
+    { n: 97, type: "CHECK" },
+    { n: 91, type: "CHECK" },
+    { smallestFactor: 7, type: "RESOLVE" },
   ],
-  FAIL_SERVICE: {
-    generate: () => ({}),
-    offModel: "unsendable" as const,
-    when: ({
-      snapshot,
-    }: {
-      readonly snapshot: SnapshotFrom<typeof checkLifecycleModel>;
-    }) => snapshot.matches("checking"),
-  },
-  RESOLVE: {
-    generate: () => ({}),
-    offModel: "unsendable" as const,
-    resolve: ({
-      snapshot,
-    }: {
-      readonly snapshot: SnapshotFrom<typeof checkLifecycleModel>;
-    }) => {
-      const factor =
-        snapshot.matches("checking") && snapshot.context.n !== null
-          ? SMALLEST_FACTORS.get(snapshot.context.n)
-          : undefined;
-      return factor === undefined ? undefined : { smallestFactor: factor };
-    },
-    when: ({
-      snapshot,
-    }: {
-      readonly snapshot: SnapshotFrom<typeof checkLifecycleModel>;
-    }) => snapshot.matches("checking"),
-  },
-  RETRY: {
-    generate: () => ({}),
-    offModel: "unsendable" as const,
-    when: ({
-      snapshot,
-    }: {
-      readonly snapshot: SnapshotFrom<typeof checkLifecycleModel>;
-    }) => snapshot.matches("failed"),
-  },
-};
-
-testEffect(
-  "PrimeChecker follows the check lifecycle model across superseding, retries and out-of-range checks",
-  () =>
-    Effect.gen(function* () {
-      const { coverage } = yield* testModelPaths(checkLifecycleModel, {
-        cover: {
-          requirements: {
-            "composite check settles": [
-              ({ event }) => event.type === "CHECK" && event.n === 91,
-              ({ event }) => event.type === "RESOLVE",
-            ],
-            "failed check replaced by a different number": [
-              ({ event }) => event.type === "FAIL_SERVICE",
-              ({ event, snapshots }) =>
-                event.type === "CHECK" &&
-                event.n === 91 &&
-                snapshots[0]?.matches("failed") === true,
-              ({ event }) => event.type === "RESOLVE",
-            ],
-            "in-flight check superseded by a newer number": [
-              ({ event }) => event.type === "CHECK" && event.n === 97,
-              ({ event, snapshots }) =>
-                event.type === "CHECK" &&
-                event.n === 91 &&
-                snapshots[0]?.matches("checking") === true,
-              ({ event }) => event.type === "RESOLVE",
-            ],
-            "in-flight check superseded by an out-of-range number": [
-              ({ event }) => event.type === "CHECK" && event.n === 97,
-              ({ event, snapshots }) =>
-                event.type === "CHECK" &&
-                event.n === 1 &&
-                snapshots[0]?.matches("checking") === true,
-            ],
-            "out-of-range failure recovers on a valid check": [
-              ({ event }) => event.type === "CHECK" && event.n === 1,
-              ({ event, snapshots }) =>
-                event.type === "CHECK" &&
-                event.n === 97 &&
-                snapshots[0]?.matches("failed") === true,
-              ({ event }) => event.type === "RESOLVE",
-            ],
-            "out-of-range retry remains out of range": [
-              ({ event }) => event.type === "CHECK" && event.n === 1,
-              ({ event }) => event.type === "RETRY",
-            ],
-            "prime check settles": [
-              ({ event }) => event.type === "CHECK" && event.n === 97,
-              ({ event }) => event.type === "RESOLVE",
-            ],
-            "unanswered check succeeds after retry": [
-              ({ event }) => event.type === "FAIL_SERVICE",
-              ({ event }) => event.type === "RETRY",
-              ({ event }) => event.type === "RESOLVE",
-            ],
-          },
-        },
-        events: checkModelEvents,
-        samples: 1,
-        serializeState: serializeCheckModelState,
-        sut: createPrimeCheckerSut(),
-      });
-
-      assertTestCoverage(coverage, {
-        stateNodes: 1,
-        sutComparisons: 1,
-        transitions: 1,
-      });
-    })
-);
+  [
+    { n: 97, type: "CHECK" },
+    { n: 1, type: "CHECK" },
+    { type: "RETRY" },
+    { n: 97, type: "CHECK" },
+    { smallestFactor: 97, type: "RESOLVE" },
+  ],
+  [
+    { n: 97, type: "CHECK" },
+    { type: "FAIL_SERVICE" },
+    { type: "RETRY" },
+    { smallestFactor: 97, type: "RESOLVE" },
+  ],
+  [
+    { n: 97, type: "CHECK" },
+    { type: "FAIL_SERVICE" },
+    { n: 91, type: "CHECK" },
+    { smallestFactor: 7, type: "RESOLVE" },
+  ],
+];
 
 testEffect("PrimeChecker conforms on every reachable lifecycle edge", () =>
   Effect.gen(function* () {
@@ -570,6 +474,20 @@ testEffect("PrimeChecker conforms on every reachable lifecycle edge", () =>
       transitions: 1,
     });
   })
+);
+
+testEffect(
+  "PrimeChecker settles cleanly after superseding, retries and out-of-range recovery",
+  () =>
+    Effect.gen(function* () {
+      for (const fromEvents of MULTI_STEP_SEQUENCES) {
+        yield* testModelPaths(checkLifecycleModel, {
+          fromEvents,
+          strictReplay: true,
+          sut: createPrimeCheckerSut(),
+        });
+      }
+    })
 );
 
 testEffect(
