@@ -10,6 +10,7 @@ const PageModelContextSchema = Schema.Struct({
 });
 export type PageModelContext = typeof PageModelContextSchema.Type;
 
+export const PAGE_IDLE_LINE = "Type a whole number to check it.";
 export const PAGE_OUT_OF_RANGE_LINE = `Enter a whole number from 2 to ${String(Number.MAX_SAFE_INTEGER)}.`;
 
 function prependHistory(
@@ -64,9 +65,9 @@ function clearHistory({ context }: { readonly context: PageModelContext }) {
 }
 
 /**
- * Targeted browser model for the Prime Checker page (`apps/web`). Models the user-visible lifecycle over `/rpc` and
- * browser history: prime/composite answers, out-of-range refusal, unanswered RPC failure with Retry recovery,
- * superseding a held in-flight check, and clearing history.
+ * Targeted browser model for the Prime Checker page (`apps/web`). Models the user-visible lifecycle over capnweb `/rpc`
+ * and browser `localStorage` history: prime/composite answers, out-of-range refusal, unanswered RPC failure with Retry
+ * recovery, superseding a held in-flight check, reload persistence, and clearing history.
  */
 export const checkPageModel = setup({
   schemas: {
@@ -78,6 +79,7 @@ export const checkPageModel = setup({
       CHECK_UNANSWERED: Schema.toStandardSchemaV1(Schema.Struct({})),
       CLEAR_HISTORY: Schema.toStandardSchemaV1(Schema.Struct({})),
       HOLD_CHECK: Schema.toStandardSchemaV1(Schema.Struct({})),
+      RELOAD: Schema.toStandardSchemaV1(Schema.Struct({})),
       RETRY: Schema.toStandardSchemaV1(Schema.Struct({})),
     },
   },
@@ -85,7 +87,7 @@ export const checkPageModel = setup({
 }).createMachine({
   context: {
     history: [],
-    line: "Type a whole number to check it.",
+    line: PAGE_IDLE_LINE,
     retryable: false,
   },
   id: "checkPage",
@@ -115,12 +117,22 @@ export const checkPageModel = setup({
       },
     },
     idle: {
-      on: commonCheckHandlers,
+      on: {
+        ...commonCheckHandlers,
+        CLEAR_HISTORY: clearHistory,
+      },
     },
     result: {
       on: {
         ...commonCheckHandlers,
         CLEAR_HISTORY: clearHistory,
+        RELOAD: {
+          context: () => ({
+            line: PAGE_IDLE_LINE,
+            retryable: false,
+          }),
+          target: "idle",
+        },
       },
     },
   },

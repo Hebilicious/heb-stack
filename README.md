@@ -69,7 +69,7 @@ The check lifecycle is `idle → checking → result | failed`. A new number int
 
 ### 🖥️ The page
 
-Driven by Playwright (`e2e/check.e2e.ts`). The check travels to the Worker over capnweb:
+Driven by Playwright (`e2e/check.mbt.e2e.ts`). The check travels to the Worker over capnweb:
 
 ```ts
 await page.goto("/");
@@ -155,14 +155,14 @@ Each library has one job, and the boundaries between them are rules of the repos
 | --- | --- | --- |
 | 🐱 | **AcidCat `0.18.0`** | The application interface. One catalog replaces a hand-written route table, CLI parser, MCP tool list and WebMCP registration: the bindings are derived from the capabilities' schemas, so adding a capability adds it everywhere its `audience` allows. |
 | ⚡ | **Effect `4.1.5`** | Computations, expected failures, services and resources. Failures are typed values in the error channel, Schema decodes every contract and every untrusted input, and Layers let the browser, Node and the Worker each supply their own `PrimeMath` and `CheckHistory` behind the same service. `@acid-cat/core-effect` builds its CLI on `effect/cli` and its MCP server on `effect/ai/McpServer`, so there is no second framework underneath. |
-| 🚦 | **XState `6.0.0-beta.13`** + **`@xstate/effect` `1.0.0-beta.6`** + **`@xstate/test` `2.0.0-beta.8`** | Lifecycle, concurrency, replacement, retry and cancellation, plus model-based testing. These are state, not computation, so they live in a machine whose work is an invoked Effect, and `@xstate/test` verifies the service, the AcidCat API and the browser page against specification models. |
+| 🚦 | **XState `6.0.0-beta.13`** + **`@xstate/effect` `1.0.0-beta.6`** + **`@xstate/test` `2.0.0-beta.8`** | Lifecycle, concurrency, replacement, retry and cancellation, plus model-based testing. These are state, not computation, so they live in a machine whose work is an invoked Effect, and `@xstate/test` verifies the domain lifecycle and browser UI against specification models. |
 | 💚 | **Vue `3.6.0-rc.16` in Vapor mode** + **`@effect/atom-vue` `4.1.5`** | Presentation only. Vapor compiles `<script setup vapor lang="ts">` to direct DOM updates with no virtual DOM, and the page observes the owner's snapshots through an atom instead of keeping its own copy of application state. |
 | 🧩 | **vize `0.795.0`** on **Vite+ `1.8.0`** | vize formats, lints and type-checks Vue in one tool, and compiles it for Vite+, which pins Vite, Rolldown and Vitest together: Moon runs `vp build` and `vp test`. vize reads its settings from `vue:` in `apps/web/vite.config.ts`. |
 | 🎨 | **[cssforge](https://cssforge.hebilicious.workers.dev) `0.11.1`** + **`@hebilicious/cssforge-unplugin` `0.1.3`** | Design tokens with zero runtime. Colours, spacing, fonts and a fluid type scale are declared once, typed, in `apps/web/cssforge.config.ts`; colours become OKLCH ramps whose steps read the same across families. The Vite plugin generates the token stylesheet inside the build as `virtual:cssforge.css`, so a token edit restyles the page with no generation step and no committed token stylesheet, and `page.css` consumes plain custom properties such as `var(--palette-ink-950)`. |
 | 📡 | **capnweb `0.13.1`** | A typed object-capability RPC between the page and the Worker, with HTTP batching, and no schema or code generation step. |
 | ☁️ | **Alchemy `2.0.0-beta.87`** + **`@alchemy.run/cloudflare`** | Infrastructure as an Effect program: one Worker serves the page, `/rpc` and `/mcp`, and `alchemy dev` runs it in workerd locally with no Cloudflare account. |
 | 🦀 | **Rust → WebAssembly** | Rust earns its place where it is faster or better suited. One crate, `smallest_factor(u64) -> u64`, compiled to `wasm32-unknown-unknown` and exposed to TypeScript through one small typed port. |
-| 🥒 | **Vitest `5.1.1`** (through Vite+), **Gherkin** (`@cucumber/gherkin` `43.0.0`), **`@xstate/test` `2.0.0-beta.8`**, **Playwright `1.65.1`** | Behaviour is stated in Gherkin, and each step returns its Effect to a manifest runner on Vitest, which runs it in the scenario's Scope. `@xstate/test/paths` generates deterministic model-based paths over fast Effect-scoped domain/API SUTs (`createEffectSut`) and targeted browser walks via `createPlaywrightSut()`. |
+| 🥒 | **Vitest `5.1.1`** (through Vite+), **Gherkin** (`@cucumber/gherkin` `43.0.0`), **`@xstate/test` `2.0.0-beta.8`**, **Playwright `1.65.1`** | Four non-overlapping layers: `@xstate/test/paths` (`createEffectSut`) exhaustively proves domain XState + Effect lifecycles, Gherkin proves AcidCat capability contracts and audience rules over the real crate, focused `testEffect`/Playwright proofs verify CLI/MCP/WebMCP transports, and `@xstate/test/playwright` (`createPlaywrightSut`) drives targeted browser workflows. |
 | 🔷 | **TypeScript `7.0.2`** + **`@effect/tsgo` `0.73.4`** | The native TypeScript compiler, with Effect's language-service diagnostics as a gate rather than a hint. |
 | 🧹 | **Ultracite `8.3.1`** on **Oxlint `1.95.0`** and **Oxfmt `0.80.0`** | Fast, type-aware linting and formatting, with vendored anti-slop rules and this repository's Effect rules on top. These rules are what make bypassing AcidCat a lint error. No ESLint, no Prettier. |
 | 🌙 | **Moon `2.6.6`** + **proto `0.64.1`** | Every operation is a Moon task in the project it belongs to, cached and ordered by the project graph. proto pins Node `26.13.1`, pnpm `12.23.0`, Rust `1.100.0`, hk `2.15.0` and Moon itself. |
@@ -226,13 +226,14 @@ Every package has a README that says what it does.
 
 ## 🔬 Evidence
 
-| Seam | Proof |
-| --- | --- |
-| Capabilities | `features/primes/primes.feature` and `features/primes/check-api.mbt.test.ts` (MBT over `check-api.model.ts`), over the compiled crate |
-| Targets | `features/primes/targets.feature`: the CLI lists the history; MCP leaves it out |
-| The lifecycle | `packages/primes/src/checker.mbt.test.ts` (MBT over `checker.model.ts`): ticket-based superseding, interruption, `CheckUnanswered` retry, `OutOfRange` and `checkUnhandled` rejections at 100% transition coverage |
-| CLI and MCP | `features/adapters/`: `cli` records a check in its history file; the Worker's MCP endpoint answers `tools/call` |
-| Browser | `e2e/check.e2e.ts`, `e2e/check.mbt.e2e.ts` (`createPlaywrightSut()` over `check.model.ts`) and `e2e/webmcp.e2e.ts` |
+Each layer owns one seam without duplicating another:
+
+| Layer | Seam | Proof |
+| --- | --- | --- |
+| Domain MBT | Stateful XState + Effect lifecycle | `packages/primes/src/checker.mbt.test.ts` (`checker.model.ts`): exhaustive edge coverage, `ticket` superseding, interruption, `CheckUnanswered` retry, `OutOfRange` and `checkUnhandled` rejections |
+| Gherkin specs | Capability contracts & targets | `features/primes/primes.feature` (`primes.check`, `primes.next`, `primes.history.*` over the compiled crate) and `features/primes/targets.feature` (audience gating) |
+| Adapter proofs | Transport & protocol boundaries | `features/adapters/cli-process.test.ts` (bundled CLI + file store), `features/adapters/mcp-http.test.ts` (Worker `/mcp`), `e2e/webmcp.e2e.ts` (browser `document.modelContext`) |
+| Browser MBT | Interactive UI over capnweb & `localStorage` | `e2e/check.mbt.e2e.ts` (`check.model.ts` via `createPlaywrightSut()`): `/rpc` response, out-of-range, mocked 500 → Retry, held check superseding, reload persistence and Clear |
 
 Deadlines are hang guards, never paces, and nothing retries.
 

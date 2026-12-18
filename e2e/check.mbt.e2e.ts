@@ -50,7 +50,7 @@ function useLiveWorker(): void {
   // Intentionally empty: route teardown is handled by `createPlaywrightSut`.
 }
 
-test("the page follows the prime check lifecycle model", async ({
+test("the page follows the prime check lifecycle model over capnweb and localStorage", async ({
   page,
 }, testInfo) => {
   let heldRpc: HeldRpc | null = null;
@@ -75,12 +75,20 @@ test("the page follows the prime check lifecycle model", async ({
       },
       events: {
         CHECK_COMPOSITE: async (currentPage) => {
+          const answered = currentPage.waitForResponse(
+            (response) =>
+              new URL(response.url()).pathname === "/rpc" &&
+              response.request().method() === "POST"
+          );
           await fillAndWaitForResult(
             currentPage,
             "91",
             "91 = 7 × 13",
             "91 is composite"
           );
+          const rpc = await answered;
+          expect(rpc.status()).toBe(200);
+          expect(await rpc.text()).toContain('"smallestFactor":7');
           await releaseHeldRpc(currentPage);
         },
         CHECK_OUT_OF_RANGE: async (currentPage) => {
@@ -141,6 +149,19 @@ test("the page follows the prime check lifecycle model", async ({
           );
           await intercepted.promise;
         },
+        RELOAD: async (currentPage) => {
+          await currentPage.reload();
+          await expect(currentPage.getByRole("status")).toHaveAttribute(
+            "data-status",
+            "idle"
+          );
+          await expect(
+            currentPage
+              .getByRole("list", { name: "Checks" })
+              .getByRole("listitem")
+              .first()
+          ).toBeVisible();
+        },
         RETRY: async (currentPage) => {
           await currentPage.getByRole("button", { name: "Retry" }).click();
           await expect(currentPage.getByRole("status")).toHaveText(
@@ -168,6 +189,7 @@ test("the page follows the prime check lifecycle model", async ({
           });
         },
         HOLD_CHECK: useLiveWorker,
+        RELOAD: useLiveWorker,
         RETRY: useLiveWorker,
       },
       // A mocked 500 response for CHECK_UNANSWERED logs Chromium's built-in network console error, so keep
@@ -237,6 +259,10 @@ test("the page follows the prime check lifecycle model", async ({
           ({ event }) => event.type === "CHECK_UNANSWERED",
           ({ event }) => event.type === "RETRY",
         ],
+        "history survives a reload": [
+          ({ event }) => event.type === "CHECK_COMPOSITE",
+          ({ event }) => event.type === "RELOAD",
+        ],
         "in-flight check superseded by composite check": [
           ({ event }) => event.type === "HOLD_CHECK",
           ({ event }) => event.type === "CHECK_COMPOSITE",
@@ -285,13 +311,20 @@ test("the page follows the prime check lifecycle model", async ({
       CLEAR_HISTORY: {
         generate: () => ({}),
         when: ({ snapshot }) =>
-          (snapshot.matches("result") || snapshot.matches("failed")) &&
+          (snapshot.matches("idle") ||
+            snapshot.matches("result") ||
+            snapshot.matches("failed")) &&
           snapshot.context.history.length > 0,
       },
       HOLD_CHECK: {
         generate: () => ({}),
         when: ({ snapshot }) =>
           snapshot.matches("idle") || snapshot.matches("result"),
+      },
+      RELOAD: {
+        generate: () => ({}),
+        when: ({ snapshot }) =>
+          snapshot.matches("result") && snapshot.context.history.length > 0,
       },
       RETRY: {
         generate: () => ({}),
