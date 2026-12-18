@@ -1,3 +1,3 @@
 # Browser evidence
 
-Two Playwright scenarios against the built page served by `alchemy dev` on a free port, in Chromium with WebMCP enabled. In `check.e2e.ts`, a check travels over capnweb and the history survives a reload. In `webmcp.e2e.ts`, an agent in the page calls `primes.next` through `document.modelContext`. `moon run e2e:test` runs both.
+Two complementary Playwright specs against the built page served by `alchemy dev` on a free port, in Chromium with WebMCP enabled. In `check.mbt.e2e.ts`, `createPlaywrightSut()` from `@xstate/test/playwright` drives targeted page workflows from `check.model.ts` (capnweb `/rpc` response, prime/composite answers, out-of-range refusal, mocked 500 failure with Retry recovery, superseding a held check, reload persistence in `localStorage`, and clearing history). In `webmcp.e2e.ts`, an agent in the page calls `primes.next` through `document.modelContext`. `moon run e2e:test` runs both.

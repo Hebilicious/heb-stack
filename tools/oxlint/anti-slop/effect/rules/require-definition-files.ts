@@ -76,14 +76,15 @@ export const requireMachineFilesRule = defineRule({
     },
     messages: {
       placement:
-        "Define machines in machine.ts, *-machine.ts, or *.machine.ts.",
+        "Define machines in machine.ts, *-machine.ts, *.machine.ts, or *.model.ts.",
     },
   },
   create(context) {
     const filename = normalizedPath(context.filename);
     if (
       isEvidence(filename) ||
-      /(?:^|[\/.-])machine\.[cm]?tsx?$/u.test(filename)
+      /(?:^|[\/.-])machine\.[cm]?tsx?$/u.test(filename) ||
+      /\.model\.[cm]?tsx?$/u.test(filename)
     )
       return {};
     return {

@@ -27,7 +27,13 @@ Before writing any Effect code, read `node_modules/effect/AGENTS.md` completely 
 
 ## Evidence
 
-- Behaviour is stated in Gherkin under `features/`, and each step returns its Effect to the runner, which runs it in the scenario's Scope. Plain tests use `testEffect`. Never run an Effect or build a runtime by hand in evidence.
+Each verification layer owns one distinct seam with no overlapping proofs:
+
+- **Domain lifecycles (`packages/<domain>/src/<name>.model.ts` + `<name>.mbt.test.ts`)**: Verify stateful XState + Effect machines and owners exhaustively with `@xstate/test/paths` through `createEffectSut` and `testModelPaths` in `features/support/effect-sut.ts` (one fresh `Scope.Closeable` per path). Keep each specification model (`setup` + `Schema.toStandardSchemaV1` + `standardSchemaValidator()`) separate from the implementation `*-machine.ts` so bugs are not copied into the model. Use controllable Effect `Deferred` dependencies to prove async interleavings, interruption, retries, `checkUnhandled` rejections, and `assertTestCoverage(coverage, { stateNodes: 1, sutComparisons: 1, transitions: 1 })`.
+- **Capability contracts & audience rules (`features/<domain>/*.feature`)**: State business rules and AcidCat contracts in Gherkin over the compiled crate and real catalog; each step returns its Effect to the runner, which runs it in the scenario's Scope. Do not restate state-machine interleavings here or duplicate capability contracts in separate API MBT suites.
+- **Adapter & surface boundaries (`features/adapters/*.test.ts`, `e2e/webmcp.e2e.ts`)**: Keep one focused `testEffect` or Playwright smoke proof per external transport/protocol (built CLI binary, Worker `/mcp` HTTP, browser WebMCP `document.modelContext`).
+- **Browser UI lifecycles (`e2e/<name>.model.ts` + `<name>.mbt.e2e.ts`)**: Drive interactive page workflows against `alchemy dev` with `createPlaywrightSut()` (`@xstate/test/playwright`) and `cover.requirements` (`maxPaths` bounded, `testInfo` attached, clean `reset` per path), covering real capnweb `/rpc` responses, browser storage across reload, mocked RPC failures/superseding, and page/HTTP oracles — without duplicating exhaustive edge walks already proved in the domain suite.
+- Plain tests use `testEffect`. Never run an Effect or build a runtime by hand in evidence.
 - Evidence fails only for a reason a change controls: no wall-clock budgets, no retries, no widened expectations to reach green. A deadline is a hang guard far above healthy latency, never a pace.
 - Report a failing command with its exact invocation, exit code and output before drawing a conclusion.
 

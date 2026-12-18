@@ -27,6 +27,7 @@
     "@playwright/test": "catalog:",
     "@types/node": "catalog:",
     "@xstate/effect": "catalog:",
+    "@xstate/test": "catalog:",
     "capnweb": "catalog:",
     "effect": "catalog:",
     "oxfmt": "catalog:",
