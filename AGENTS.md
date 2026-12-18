@@ -29,7 +29,7 @@ Before writing any Effect code, read `node_modules/effect/AGENTS.md` completely 
 
 - Behaviour is stated in Gherkin under `features/`, and each step returns its Effect to the runner, which runs it in the scenario's Scope. Plain tests use `testEffect`. Never run an Effect or build a runtime by hand in evidence.
 - Stateful lifecycles are verified with model-based tests using `@xstate/test/paths` (and `@xstate/test/playwright` for browser SUTs):
-  - Write each specification model in its own `*.machine.ts` file (`setup` + `Schema.toStandardSchemaV1` + `standardSchemaValidator()`), separate from the implementation machine so bugs are not copied into the model.
+  - Pair each specification model `<domain>.model.ts` (`setup` + `Schema.toStandardSchemaV1` + `standardSchemaValidator()`) with `<domain>.mbt.test.ts` (or `<domain>.mbt.e2e.ts` for Playwright), separate from implementation `*-machine.ts` files so bugs are not copied into the model.
   - Drive Effect-backed domain and AcidCat API SUTs through `createEffectSut` and `testModelPaths` in `features/support/effect-sut.ts` (one fresh `Scope.Closeable` per path), covering every reachable edge, `checkUnhandled` rejections, and `assertTestCoverage(coverage, { stateNodes: 1, sutComparisons: 1, transitions: 1 })`.
   - Keep browser model-based tests targeted with `createPlaywrightSut()` and `cover.requirements` (`maxPaths` bounded, `testInfo` attached, clean `reset` per path), pushing exhaustive edge coverage onto the fast domain/API suites.
 - Evidence fails only for a reason a change controls: no wall-clock budgets, no retries, no widened expectations to reach green. A deadline is a hang guard far above healthy latency, never a pace.

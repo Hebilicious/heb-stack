@@ -20,8 +20,8 @@ import {
   KNOWN_CHECK_OUTPUTS,
   checkApiModel,
   isCheckableInteger,
-} from "./check-api.machine.ts";
-import type { HistorySummary } from "./check-api.machine.ts";
+} from "./check-api.model.ts";
+import type { HistorySummary } from "./check-api.model.ts";
 
 function memoryHistoryLayer() {
   let stored: string | null = null;

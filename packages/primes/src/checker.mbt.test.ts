@@ -21,8 +21,8 @@ import {
 } from "../../../features/support/effect-sut.ts";
 import { testEffect } from "../../../features/support/vitest-adapter.ts";
 import { checkMachine } from "./check-machine.ts";
-import { checkLifecycleModel, isInRange } from "./check-model.machine.ts";
-import type { CheckFailureKind, CheckStatus } from "./check-model.machine.ts";
+import { checkLifecycleModel, isInRange } from "./checker.model.ts";
+import type { CheckFailureKind, CheckStatus } from "./checker.model.ts";
 import { PrimeChecker, primeCheckerLayer } from "./checker.ts";
 import {
   LARGEST_CHECKABLE,

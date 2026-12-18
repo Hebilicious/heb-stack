@@ -228,11 +228,11 @@ Every package has a README that says what it does.
 
 | Seam | Proof |
 | --- | --- |
-| Capabilities | `features/primes/primes.feature` and `features/primes/check-api.test.ts` (MBT over `check-api.machine.ts`), over the compiled crate |
+| Capabilities | `features/primes/primes.feature` and `features/primes/check-api.mbt.test.ts` (MBT over `check-api.model.ts`), over the compiled crate |
 | Targets | `features/primes/targets.feature`: the CLI lists the history; MCP leaves it out |
-| The lifecycle | `packages/primes/src/checker.test.ts` (MBT over `check-model.machine.ts`): ticket-based superseding, interruption, `CheckUnanswered` retry, `OutOfRange` and `checkUnhandled` rejections at 100% transition coverage |
+| The lifecycle | `packages/primes/src/checker.mbt.test.ts` (MBT over `checker.model.ts`): ticket-based superseding, interruption, `CheckUnanswered` retry, `OutOfRange` and `checkUnhandled` rejections at 100% transition coverage |
 | CLI and MCP | `features/adapters/`: `cli` records a check in its history file; the Worker's MCP endpoint answers `tools/call` |
-| Browser | `e2e/check.e2e.ts`, `e2e/check-model.e2e.ts` (`createPlaywrightSut()` over `check-page.machine.ts`) and `e2e/webmcp.e2e.ts` |
+| Browser | `e2e/check.e2e.ts`, `e2e/check.mbt.e2e.ts` (`createPlaywrightSut()` over `check.model.ts`) and `e2e/webmcp.e2e.ts` |
 
 Deadlines are hang guards, never paces, and nothing retries.
 
